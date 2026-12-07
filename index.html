@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#1D6A43">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 :root{
   --bg:#F3F5F2; --surface:#FFFFFF; --ink:#16211B; --muted:#5D6B63; --line:#DCE3DD;
@@ -77,7 +78,39 @@ textarea{resize:vertical;min-height:64px}
 .send input{flex:1}
 .h4{font:600 12px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 4px}
 .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#planSheet{z-index:21} #userSheet{z-index:22}
 .foot{font-size:12px;color:var(--muted);text-align:center}
+
+/* ---------- map ---------- */
+body.mapmode .wrap{display:none}
+#v-map{position:fixed;left:0;right:0;top:0;bottom:calc(53px + env(safe-area-inset-bottom,0px));z-index:1}
+#map{position:absolute;inset:0}
+.mapbar{position:absolute;left:0;right:0;top:0;z-index:3;padding:12px max(12px,env(safe-area-inset-left,0px)) 10px;background:linear-gradient(var(--bg) 70%,transparent);display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.mapbar>*{pointer-events:auto}
+.mapbar .brand{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.mapbar h1.logo{font-size:28px}
+.mapbar .chip{padding:6px 12px;font-size:12.5px}
+.mapnote{font-size:12px;color:var(--muted)}
+.pin{position:relative;width:38px;height:38px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35);cursor:pointer;font-size:17px;transition:transform .12s}
+.pin:hover,.pin.on{transform:scale(1.15)}
+.pin.dim{background:#7d8b83}
+.pin .n{position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#D93A2B;color:#fff;font:700 11px/20px var(--body);text-align:center;border:2px solid #fff}
+.pin .lbl{position:absolute;top:40px;left:50%;transform:translateX(-50%);white-space:nowrap;font:600 11px var(--body);color:#16211B;background:rgba(255,255,255,.9);padding:1px 6px;border-radius:6px;pointer-events:none}
+.hover{position:absolute;z-index:4;width:270px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);overflow:hidden;pointer-events:none}
+.ph{height:120px;background:var(--accent-soft) center/cover no-repeat;display:grid;place-items:center;font-size:44px}
+.hover .in{padding:10px 12px 12px}
+.hover h4{margin:0 0 2px;font:700 16px var(--display)}
+.hover .cr{font-size:10px;color:var(--muted)}
+.mini{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.mini .it{font-size:13px;border-top:1px solid var(--line);padding-top:7px}
+.mini .it b{font-weight:600}
+.avs{display:flex;margin-top:4px;align-items:center;gap:6px}
+.avs .av{width:24px;height:24px;font-size:10px;margin-right:-8px;border:2px solid var(--surface)}
+.avs span.t{margin-left:12px;font-size:12px;color:var(--muted)}
+.spotph{height:150px;border-radius:12px;margin:-4px 0 12px}
+.credit{font-size:11px;color:var(--muted);margin:-8px 0 10px}
+.credit a{color:inherit}
+.maplibregl-ctrl-bottom-right{bottom:6px}
 @media (max-width:420px){.two{grid-template-columns:1fr}}
 </style>
 </head>
@@ -140,8 +173,20 @@ textarea{resize:vertical;min-height:64px}
   <p class="foot">Meet in public spots like IM West, the library or a dining hall. Report anything sketchy from the plan's page.</p>
 </div>
 
+<!-- Map home -->
+<section id="v-map" hidden>
+  <div id="map" aria-label="Map of MSU campus"></div>
+  <div class="mapbar">
+    <div class="brand"><h1 class="logo">Pull <span>Up</span></h1><span class="mapnote" id="mapNote"></span></div>
+    <div class="chips" id="dayChips" role="toolbar" aria-label="Pick a day"></div>
+    <div class="chips" id="timeChips" role="toolbar" aria-label="Pick a time"></div>
+  </div>
+  <div class="hover" id="hover" hidden></div>
+</section>
+
 <button class="btn fab" id="openPost" hidden>+ Post a plan</button>
 <nav class="tabs" id="tabs" hidden>
+  <button data-tab="map">Map</button>
   <button data-tab="feed">Plans</button>
   <button data-tab="mine">My plans</button>
   <button data-tab="profile">Profile</button>
@@ -159,9 +204,12 @@ textarea{resize:vertical;min-height:64px}
         <label>Type <select id="f-cat"></select></label>
         <label>Spots open <input id="f-cap" type="number" min="1" max="50" value="3" required></label>
       </div>
-      <label>Where
-        <input id="f-place" maxlength="60" required placeholder="IM West, 2nd floor">
-      </label>
+      <div class="two">
+        <label>Spot <select id="f-spot"></select></label>
+        <label id="f-placeL">Exact spot (optional)
+          <input id="f-place" maxlength="40" placeholder="2nd floor, by the windows">
+        </label>
+      </div>
       <div class="two">
         <label>Day <input id="f-date" type="date" required></label>
         <label>Time <input id="f-time" type="time" required></label>
@@ -204,6 +252,21 @@ textarea{resize:vertical;min-height:64px}
   </div>
 </div>
 
+<!-- A spot on the map -->
+<div class="sheet" id="spotSheet" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="s-name">
+    <h2 id="s-name"></h2>
+    <div class="ph spotph" id="s-photo"></div>
+    <div class="credit" id="s-credit"></div>
+    <div class="status" id="s-when"></div>
+    <div class="feed" id="s-list" style="margin-top:10px"></div>
+    <div class="actions" style="margin-top:14px">
+      <button type="button" class="btn ghost" data-close>Close</button>
+      <button type="button" class="btn" id="s-post">Post a plan here</button>
+    </div>
+  </div>
+</div>
+
 <!-- Someone else's profile -->
 <div class="sheet" id="userSheet" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="u-name">
@@ -215,6 +278,7 @@ textarea{resize:vertical;min-height:64px}
   </div>
 </div>
 
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script>
 /* ================= CONFIG ================= */
@@ -224,19 +288,67 @@ const EMAIL_DOMAIN = "@msu.edu";
 /* ========================================== */
 
 const CATS = ["Gym","Study","Food","Sports","Games","Explore","Other"];
+const FP = f => "https://commons.wikimedia.org/wiki/Special:FilePath/"+encodeURIComponent(f)+"?width=560";
+const FL = f => "https://commons.wikimedia.org/wiki/File:"+encodeURIComponent(f);
+// Preset campus spots. Coordinates from OpenStreetMap. Photos are free Wikimedia Commons files.
+const SPOTS = [
+  {id:"imw",  name:"IM West",            lat:42.72886, lng:-84.48712, icon:"🏋️"},
+  {id:"imc",  name:"IM Circle",          lat:42.73170, lng:-84.48584, icon:"🏋️"},
+  {id:"ime",  name:"IM East",            lat:42.72483, lng:-84.46861, icon:"🏋️"},
+  {id:"lib",  name:"Main Library",       lat:42.73089, lng:-84.48321, icon:"📚"},
+  {id:"wells",name:"Wells Hall",         lat:42.72751, lng:-84.48208, icon:"📚", photo:"MSU Wells Hall 2017.jpg"},
+  {id:"broad",name:"Broad College",      lat:42.72670, lng:-84.47330, icon:"💼"},
+  {id:"union",name:"MSU Union",          lat:42.73419, lng:-84.48286, icon:"☕", photo:"MSU_Union.jpg"},
+  {id:"brody",name:"Brody Square",       lat:42.73148, lng:-84.49543, icon:"🍽️"},
+  {id:"shaw", name:"Shaw Hall",          lat:42.72671, lng:-84.47537, icon:"🍽️"},
+  {id:"case", name:"Case Hall",          lat:42.72449, lng:-84.48849, icon:"🍽️"},
+  {id:"akers",name:"Akers Hall",         lat:42.72443, lng:-84.46592, icon:"🍽️"},
+  {id:"gr",   name:"Grand River Ave",    lat:42.73560, lng:-84.48300, icon:"🛍️", photo:"Downtown_East_Lansing_(2022).jpg"},
+  {id:"stad", name:"Spartan Stadium",    lat:42.72816, lng:-84.48576, icon:"🏈", photo:"Spartan_Stadium_in_2025_During_a_game_against_Western_Michigan.jpg"},
+  {id:"bres", name:"Breslin Center",     lat:42.72818, lng:-84.49200, icon:"🏀", photo:"BreslinCenterA.jpg"},
+  {id:"beau", name:"Beaumont Tower",     lat:42.73195, lng:-84.48228, icon:"🔔", photo:"Beaumont Tower South Side.jpg"},
+  {id:"beal", name:"Beal Garden",        lat:42.73154, lng:-84.48404, icon:"🌿", photo:"W._J._Beal_Botanical_Garden_2017.jpg"},
+  {id:"rock", name:"The Rock",           lat:42.72810, lng:-84.47756, icon:"🪨"},
+  {id:"bam",  name:"Broad Art Museum",   lat:42.73274, lng:-84.47676, icon:"🎨", photo:"MSU_Broad_Art_Museum_exterior_5.jpg"},
+];
+const SEP = " · ";
+// A plan's place is saved as "Spot name" or "Spot name · exact spot". Anything else is "somewhere else".
+const spotOf = place => SPOTS.find(sp => place===sp.name || (place||"").startsWith(sp.name+SEP)) || null;
+const DAYMS = 864e5;
+const TIMES = [["any","Any time"],["now","Happening now"],["morn","Morning"],["aft","Afternoon"],["eve","Evening"],["late","Late night"]];
+let mapDay = 0, mapTime = "any", map=null, markers={}, hoverSpot=null, openSpot=null;
+function dayStart(offset){ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()+offset); return d; }
+function matchesWhen(a){
+  const t=new Date(a.starts_at), now=Date.now();
+  if(mapTime==="now") return t.getTime()<=now+60*60e3 && t.getTime()>=now-2*3600e3;
+  const s=dayStart(mapDay), e=new Date(s.getTime()+DAYMS);
+  const h=t.getHours();
+  if(mapTime==="late"){ // 9pm on the chosen day until 5am the next morning
+    const ls=new Date(s.getTime()+21*3600e3), le=new Date(s.getTime()+29*3600e3);
+    return t>=ls && t<le;
+  }
+  if(!(t>=s && t<e)) return false;
+  if(mapTime==="morn") return h>=5 && h<12;
+  if(mapTime==="aft") return h>=12 && h<17;
+  if(mapTime==="eve") return h>=17 && h<21;
+  return true;
+}
+const whenLabel = () => mapTime==="now" ? "Happening now" : (mapDay===0?"Today":mapDay===1?"Tomorrow":dayStart(mapDay).toLocaleDateString([], {weekday:"long"})) + (mapTime==="any" ? "" : ", "+TIMES.find(x=>x[0]===mapTime)[1].toLowerCase());
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; };
 
 let sb=null, me=null, myProfile=null;
-let tab="feed", filter="All";
+let tab="map", filter="All";
 let acts=[], going=[], profiles={};
 let openPlan=null, chatChannel=null, msgs=[], confirmDel=null, myInts=new Set();
 
 function show(view){
-  ["v-auth","v-profile","v-feed"].forEach(v=>$(v).hidden = v!==view);
+  ["v-auth","v-profile","v-feed","v-map"].forEach(v=>$(v).hidden = v!==view);
+  document.body.classList.toggle("mapmode", view==="v-map");
   const inApp = !!myProfile;
   $("tabs").hidden=!inApp;
-  $("openPost").hidden = !(inApp && view==="v-feed");
+  $("openPost").hidden = !(inApp && (view==="v-feed" || view==="v-map"));
+  if(view==="v-map") initMap();
   $("tagline").hidden = inApp && view!=="v-feed";
   document.querySelectorAll("#tabs button").forEach(b=> b.dataset.tab===tab ? b.setAttribute("aria-current","page") : b.removeAttribute("aria-current"));
 }
@@ -302,13 +414,13 @@ $("profForm").addEventListener("submit", async e=>{
   $("profBtn").disabled=false;
   if(error){ fail("profErr","Couldn't save: "+error.message); return; }
   const first=!myProfile; myProfile=data; profiles[me]=data;
-  if(first) startApp(); else { tab="feed"; show("v-feed"); render(); }
+  if(first) startApp(); else goTab("map");
 });
 
 /* ---------- data ---------- */
 let started=false, loadTimer=null;
 function startApp(){
-  tab="feed"; show("v-feed"); renderChips(); setStatus("Loading plans…"); load();
+  renderChips(); renderWhen(); goTab("map"); setStatus("Loading plans…"); load();
   if(started) return; started=true;
   sb.channel("feed")
     .on("postgres_changes",{event:"*",schema:"public",table:"activities"}, queueLoad)
@@ -335,6 +447,7 @@ async function load(){
     (p.data||[]).forEach(r=>profiles[r.id]=r);
   }
   setStatus(""); render();
+  if(openSpot) renderSpot();
   if(openPlan){ const still=acts.find(x=>x.id===openPlan); still ? renderPlan() : closeSheets(); }
 }
 const goers = id => going.filter(g=>g.activity_id===id).map(g=>g.user_id);
@@ -354,8 +467,14 @@ function dayLabel(d){
   if(diff===0) return "Today"; if(diff===1) return "Tomorrow";
   return new Date(d).toLocaleDateString([], {weekday:"long", month:"short", day:"numeric"});
 }
+function goTab(t){
+  tab=t;
+  if(t==="profile"){ openProfileForm(false); return; }
+  show(t==="map" ? "v-map" : "v-feed"); render();
+}
 function render(){
   if(tab==="profile") return;
+  if(tab==="map"){ renderMap(); return; }
   const feed=$("feed"); feed.innerHTML="";
   let list = acts.filter(a=> filter==="All" || a.cat===filter);
   if(tab==="mine") list = list.filter(a=> a.host===me || goers(a.id).includes(me));
@@ -496,12 +615,163 @@ function showUser(uid){
   $("userSheet").hidden=false;
 }
 
+
+/* ---------- map ---------- */
+function renderWhen(){
+  const dc=$("dayChips"); dc.innerHTML="";
+  for(let i=0;i<7;i++){
+    const lbl = i===0?"Today": i===1?"Tomorrow": dayStart(i).toLocaleDateString([], {weekday:"short", month:"numeric", day:"numeric"});
+    const b=el("button","chip",lbl); b.setAttribute("aria-pressed", String(mapTime!=="now" && i===mapDay));
+    b.onclick=()=>{ mapDay=i; if(mapTime==="now") mapTime="any"; renderWhen(); render(); };
+    dc.appendChild(b);
+  }
+  const tc=$("timeChips"); tc.innerHTML="";
+  TIMES.forEach(([k,l])=>{
+    const b=el("button","chip",l); b.setAttribute("aria-pressed", String(k===mapTime));
+    b.onclick=()=>{ mapTime=k; if(k==="now") mapDay=0; renderWhen(); render(); };
+    tc.appendChild(b);
+  });
+}
+const plansAt = sp => acts.filter(a=> spotOf(a.place)===sp && matchesWhen(a));
+function initMap(){
+  if(map || typeof maplibregl==="undefined") { if(map) setTimeout(()=>map.resize(),0); return; }
+  map = new maplibregl.Map({
+    container:"map", style:"https://tiles.openfreemap.org/styles/liberty",
+    center:[-84.4815,42.7295], zoom:15.3, pitch:55, bearing:-17, maxPitch:70,
+    maxBounds:[[-84.53,42.70],[-84.43,42.755]], attributionControl:{compact:true}
+  });
+  map.addControl(new maplibregl.NavigationControl({visualizePitch:true}), "bottom-right");
+  map.on("load", ()=>{
+    // Make sure buildings stand up in 3D even if the style hides them at this zoom.
+    const layers = map.getStyle().layers || [];
+    const has3d = layers.some(l=>l.type==="fill-extrusion");
+    if(!has3d){
+      const src = Object.keys(map.getStyle().sources).find(k=>map.getStyle().sources[k].type==="vector");
+      if(src) map.addLayer({id:"pu-3d", type:"fill-extrusion", source:src, "source-layer":"building", minzoom:14,
+        paint:{"fill-extrusion-color":"#d9d4cc","fill-extrusion-height":["coalesce",["get","render_height"],12],"fill-extrusion-base":["coalesce",["get","render_min_height"],0],"fill-extrusion-opacity":.85}});
+    }
+  });
+  SPOTS.forEach(sp=>{
+    const pin=el("div","pin"); pin.setAttribute("role","button"); pin.tabIndex=0; pin.setAttribute("aria-label",sp.name);
+    pin.appendChild(el("span",null,sp.icon));
+    const n=el("span","n"); n.hidden=true; pin.appendChild(n);
+    pin.appendChild(el("span","lbl",sp.name));
+    pin.onmouseenter=()=>showHover(sp);
+    pin.onmouseleave=()=>hideHover(sp);
+    pin.onclick=e=>{ e.stopPropagation(); hideHover(sp, true); showSpot(sp); };
+    pin.onkeydown=e=>{ if(e.key==="Enter") showSpot(sp); };
+    markers[sp.id] = {pin, n, m:new maplibregl.Marker({element:pin, anchor:"bottom"}).setLngLat([sp.lng,sp.lat]).addTo(map)};
+  });
+  map.on("move", ()=>{ if(hoverSpot) placeHover(hoverSpot); });
+  renderMap();
+}
+function renderMap(){
+  if(!map) return;
+  let total=0;
+  SPOTS.forEach(sp=>{
+    const k=markers[sp.id]; if(!k) return;
+    const c=plansAt(sp).length; total+=c;
+    k.n.hidden=!c; k.n.textContent=c; k.pin.classList.toggle("dim", !c);
+  });
+  const other = acts.filter(a=>!spotOf(a.place) && matchesWhen(a)).length;
+  $("mapNote").textContent = whenLabel()+": "+(total ? total+" plan"+(total===1?"":"s") : "no plans yet")+(other ? " (+"+other+" elsewhere, see Plans)" : "");
+  if(hoverSpot) showHover(hoverSpot);
+}
+function photoDiv(sp, cls){
+  const d=el("div",cls);
+  if(sp.photo){ d.style.backgroundImage='url("'+FP(sp.photo)+'")'; } else d.textContent=sp.icon;
+  return d;
+}
+function avatars(ids){
+  const w=el("div","avs");
+  ids.slice(0,5).forEach(id=>{ const p=profiles[id]||{}; const a=el("span","av",initials(p.name)); a.title=nm(id); w.appendChild(a); });
+  w.appendChild(el("span","t", ids.map(nm).slice(0,3).join(", ")+(ids.length>3?" +"+(ids.length-3):"")));
+  return w;
+}
+function showHover(sp){
+  if(window.matchMedia("(hover: none)").matches) return;
+  hoverSpot=sp; markers[sp.id]?.pin.classList.add("on");
+  const h=$("hover"); h.innerHTML="";
+  h.appendChild(photoDiv(sp,"ph"));
+  const inn=el("div","in"); inn.appendChild(el("h4",null,sp.name));
+  if(sp.photo) inn.appendChild(el("div","cr","Photo: Wikimedia Commons"));
+  const list=plansAt(sp), mini=el("div","mini");
+  if(!list.length) mini.appendChild(el("div","status","Nothing planned "+whenLabel().toLowerCase()+". Click to post one."));
+  list.slice(0,3).forEach(a=>{
+    const it=el("div","it");
+    it.appendChild(el("b",null,new Date(a.starts_at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+" · "+a.title));
+    it.appendChild(avatars([a.host, ...goers(a.id)]));
+    mini.appendChild(it);
+  });
+  if(list.length>3) mini.appendChild(el("div","status","+"+(list.length-3)+" more. Click to see all."));
+  inn.appendChild(mini); h.appendChild(inn); h.hidden=false; placeHover(sp);
+}
+function placeHover(sp){
+  const h=$("hover"), p=map.project([sp.lng,sp.lat]), W=$("v-map").clientWidth, H=$("v-map").clientHeight;
+  let x=p.x+24, y=p.y-60;
+  if(x+h.offsetWidth>W-8) x=p.x-24-h.offsetWidth;
+  y=Math.max(8, Math.min(y, H-h.offsetHeight-8));
+  h.style.left=Math.max(8,x)+"px"; h.style.top=y+"px";
+}
+function hideHover(sp, force){
+  if(hoverSpot!==sp && !force) return;
+  markers[sp.id]?.pin.classList.remove("on");
+  hoverSpot=null; $("hover").hidden=true;
+}
+function showSpot(sp){ openSpot=sp; $("spotSheet").hidden=false; renderSpot(); }
+function renderSpot(){
+  const sp=openSpot; if(!sp) return;
+  $("s-name").textContent=sp.name;
+  const ph=$("s-photo"); ph.style.backgroundImage = sp.photo ? 'url("'+FP(sp.photo)+'")' : ""; ph.textContent = sp.photo ? "" : sp.icon;
+  const cr=$("s-credit"); cr.innerHTML="";
+  if(sp.photo){ cr.append("Photo: "); const a=el("a",null,"Wikimedia Commons"); a.href=FL(sp.photo); a.target="_blank"; a.rel="noopener"; cr.appendChild(a); }
+  cr.hidden=!sp.photo;
+  const list=plansAt(sp);
+  $("s-when").textContent = whenLabel()+": "+(list.length ? list.length+" plan"+(list.length===1?"":"s") : "nothing planned yet. Be the first.");
+  const box=$("s-list"); box.innerHTML="";
+  list.forEach(a=>{
+    const ppl=goers(a.id), left=a.cap-ppl.length, joined=ppl.includes(me), isHost=a.host===me;
+    const card=el("article","card"); card.tabIndex=0; card.setAttribute("role","button");
+    const hm=new Date(a.starts_at).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}).split(" ");
+    const time=el("div","time",hm[0]); if(hm[1]) time.appendChild(el("small",null,hm[1])); card.appendChild(time);
+    const top=el("div","top"); top.appendChild(el("h3",null,a.title)); top.appendChild(el("span","cat",a.cat)); card.appendChild(top);
+    card.appendChild(el("div","meta", a.place+" · posted by "+nm(a.host)));
+    card.appendChild(avatars([a.host, ...ppl]));
+    const row=el("div","row"); row.appendChild(el("div","who", left>0 ? left+" spot"+(left===1?"":"s")+" left" : "Full"));
+    const btn=el("button","btn");
+    if(isHost||joined){ btn.className="btn ghost"; btn.textContent=isHost?"Your plan":"Open chat"; btn.onclick=ev=>{ev.stopPropagation(); showPlan(a.id);}; }
+    else if(left<=0){ btn.disabled=true; btn.textContent="Full"; }
+    else { btn.textContent="I'm in"; btn.onclick=ev=>{ev.stopPropagation(); join(a.id, btn);}; }
+    row.appendChild(btn); card.appendChild(row);
+    card.onclick=()=>showPlan(a.id);
+    card.onkeydown=ev=>{ if(ev.key==="Enter" && ev.target===card) showPlan(a.id); };
+    box.appendChild(card);
+  });
+}
+$("s-post").onclick=()=>{ const sp=openSpot; $("spotSheet").hidden=true; openSpot=null; openPostForm(sp.id); };
+
 /* ---------- post ---------- */
 CATS.forEach(c=>{ const o=el("option",null,c); o.value=c; $("f-cat").appendChild(o); });
+SPOTS.forEach(sp=>{ const o=el("option",null,sp.name); o.value=sp.id; $("f-spot").appendChild(o); });
+{ const o=el("option",null,"Somewhere else"); o.value="other"; $("f-spot").appendChild(o); }
+function syncSpotField(){
+  const other=$("f-spot").value==="other";
+  $("f-placeL").firstChild.textContent = other ? "Where " : "Exact spot (optional) ";
+  $("f-place").required=other; $("f-place").maxLength = other ? 60 : 40;
+  $("f-place").placeholder = other ? "Cedar Village courtyard" : "2nd floor, by the windows";
+}
+$("f-spot").onchange=syncSpotField;
+function openPostForm(spotId){
+  $("openPost").onclick();
+  if(spotId){ $("f-spot").value=spotId; syncSpotField(); }
+}
 $("openPost").onclick=()=>{
+  if(!$("f-spot").value) $("f-spot").value=SPOTS[0].id;
+  syncSpotField();
   const d=new Date(Date.now()+3600e3), pad=n=>String(n).padStart(2,"0");
   $("f-date").value=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
   $("f-time").value=pad(d.getHours())+":00";
+  if(tab==="map" && mapTime!=="now" && mapDay>0){ const v=dayStart(mapDay); $("f-date").value=v.getFullYear()+"-"+pad(v.getMonth()+1)+"-"+pad(v.getDate()); }
   if(filter!=="All") $("f-cat").value=filter;
   fail("postErr",""); $("postSheet").hidden=false; $("f-title").focus();
 };
@@ -509,7 +779,10 @@ $("postForm").addEventListener("submit", async e=>{
   e.preventDefault();
   const when=new Date($("f-date").value+"T"+$("f-time").value);
   if(!(when.getTime() > Date.now()-15*60e3)){ fail("postErr","Pick a time that hasn't passed yet."); return; }
-  const row={ title:$("f-title").value.trim().slice(0,80), cat:$("f-cat").value, place:$("f-place").value.trim().slice(0,60),
+  const sid=$("f-spot").value, extra=$("f-place").value.trim();
+  const sp=SPOTS.find(x=>x.id===sid);
+  const place = sp ? (extra ? (sp.name+SEP+extra).slice(0,60) : sp.name) : extra.slice(0,60);
+  const row={ title:$("f-title").value.trim().slice(0,80), cat:$("f-cat").value, place,
     starts_at:when.toISOString(), cap:Math.min(50,Math.max(1,parseInt($("f-cap").value,10)||1)),
     note:$("f-note").value.trim().slice(0,200)||null, host:me };
   if(!row.title||!row.place){ fail("postErr","Add what you're doing and where."); return; }
@@ -522,23 +795,22 @@ $("postForm").addEventListener("submit", async e=>{
 
 /* ---------- sheets + tabs ---------- */
 function closeSheets(){
-  ["postSheet","planSheet","userSheet"].forEach(s=>$(s).hidden=true);
-  openPlan=null; closeChat();
+  ["postSheet","planSheet","userSheet","spotSheet"].forEach(s=>$(s).hidden=true);
+  openPlan=null; openSpot=null; closeChat();
 }
 document.querySelectorAll("[data-close]").forEach(b=> b.onclick=()=>{
-  const s=b.closest(".sheet"); s.hidden=true; if(s.id==="planSheet"){ openPlan=null; closeChat(); }
+  const s=b.closest(".sheet"); s.hidden=true; if(s.id==="planSheet"){ openPlan=null; closeChat(); } if(s.id==="spotSheet") openSpot=null;
 });
 document.querySelectorAll(".sheet").forEach(s=> s.addEventListener("click", e=>{
-  if(e.target===s){ s.hidden=true; if(s.id==="planSheet"){ openPlan=null; closeChat(); } }
+  if(e.target===s){ s.hidden=true; if(s.id==="planSheet"){ openPlan=null; closeChat(); } if(s.id==="spotSheet") openSpot=null; }
 }));
 document.addEventListener("keydown", e=>{
   if(e.key!=="Escape") return;
-  if(!$("userSheet").hidden) $("userSheet").hidden=true; else closeSheets();
+  if(!$("userSheet").hidden) $("userSheet").hidden=true;
+  else if(!$("planSheet").hidden && openSpot){ $("planSheet").hidden=true; openPlan=null; closeChat(); }
+  else closeSheets();
 });
-document.querySelectorAll("#tabs button").forEach(b=> b.onclick=()=>{
-  tab=b.dataset.tab;
-  if(tab==="profile") openProfileForm(false); else { show("v-feed"); render(); }
-});
+document.querySelectorAll("#tabs button").forEach(b=> b.onclick=()=> goTab(b.dataset.tab));
 
 /* ---------- boot ---------- */
 if(SUPABASE_URL.includes("PASTE")){
