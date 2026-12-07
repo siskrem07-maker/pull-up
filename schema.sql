@@ -38,6 +38,8 @@ create table public.activities (
   cap        int  not null check (cap between 1 and 50),
   note       text check (note is null or char_length(note) <= 200),
   host       uuid not null default auth.uid() references public.profiles on delete cascade,
+  lat        double precision check (lat is null or lat between 42.60 and 42.85),   -- custom map pin (optional)
+  lng        double precision check (lng is null or lng between -84.65 and -84.35),
   hidden     boolean not null default false,  -- set to true in the Table Editor to take a post down
   created_at timestamptz not null default now()
 );
