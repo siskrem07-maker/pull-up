@@ -130,7 +130,15 @@ body.mapmode .wrap{display:none}
         <input id="email" type="email" required placeholder="sparty@msu.edu" autocomplete="email">
       </label>
       <button class="btn" id="authBtn" type="submit">Send login link</button>
-      <div class="status" id="authMsg">For Spartans only. We email you a link, no password needed.</div>
+      <div class="status" id="authMsg">For Spartans only. We email you a code, no password needed.</div>
+    </form>
+    <form id="codeForm" hidden>
+      <label>Code from the email
+        <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" required placeholder="123456">
+      </label>
+      <button class="btn" id="codeBtn" type="submit">Sign in</button>
+      <div class="status" id="codeMsg"></div>
+      <button class="btn link" id="codeBack" type="button" style="justify-self:start">Use a different email or resend</button>
     </form>
   </section>
 
@@ -367,9 +375,24 @@ $("authForm").addEventListener("submit", async e=>{
   $("authBtn").disabled=true;
   const {error} = await sb.auth.signInWithOtp({email, options:{emailRedirectTo: location.origin+location.pathname}});
   $("authBtn").disabled=false;
-  if(error){ m.textContent = /rate|limit/i.test(error.message) ? "Too many login emails right now. Try again in a few minutes." : "Couldn't send the link: "+error.message; m.classList.add("err"); }
-  else m.textContent="Check your MSU inbox (and Junk) for the login link, then open it on this device.";
+  if(error){ m.textContent = /rate|limit/i.test(error.message) ? "Too many login emails right now. Try again in a few minutes." : "Couldn't send the email: "+error.message; m.classList.add("err"); return; }
+  pendingEmail=email;
+  $("authForm").hidden=true; $("codeForm").hidden=false;
+  $("codeMsg").classList.remove("err");
+  $("codeMsg").textContent="We emailed a code to "+email+". Check Junk too. Type the code here (don't click the link in the email).";
+  $("code").value=""; $("code").focus();
 });
+let pendingEmail="";
+$("codeForm").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const token=$("code").value.replace(/\D/g,""), m=$("codeMsg");
+  if(token.length<6){ m.textContent="Enter the code from the email."; m.classList.add("err"); return; }
+  $("codeBtn").disabled=true;
+  const {error} = await sb.auth.verifyOtp({email:pendingEmail, token, type:"email"});
+  $("codeBtn").disabled=false;
+  if(error){ m.textContent = /expired|invalid/i.test(error.message) ? "That code is wrong or expired. Use the newest email, or send a new code." : "Couldn't sign in: "+error.message; m.classList.add("err"); }
+});
+$("codeBack").onclick=()=>{ $("codeForm").hidden=true; $("authForm").hidden=false; };
 $("signOut").onclick = async ()=>{ await sb.auth.signOut(); };
 
 async function onSession(session){
