@@ -9,6 +9,7 @@ drop table if exists public.activities cascade;
 drop table if exists public.profiles cascade;
 drop function if exists public.is_member(uuid);
 drop function if exists public.check_join();
+drop function if exists public.check_plan_edit();
 drop function if exists public.is_msu();
 
 -- Only signed-in users with an @msu.edu email count as members.
@@ -97,6 +98,18 @@ end $$;
 create trigger going_check before insert on public.going
   for each row execute function public.check_join();
 
+-- Hosts can't shrink spots below the number of people already going
+create function public.check_plan_edit()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.cap < (select count(*) from going where activity_id = new.id) then
+    raise exception 'More people are already going than that';
+  end if;
+  return new;
+end $$;
+create trigger activities_edit_check before update on public.activities
+  for each row execute function public.check_plan_edit();
+
 -- Security rules
 alter table public.profiles   enable row level security;
 alter table public.activities enable row level security;
@@ -111,6 +124,7 @@ create policy "edit own profile"      on public.profiles for update to authentic
 create policy "members read plans" on public.activities for select to authenticated using (public.is_msu() and (not hidden or host = auth.uid()));
 create policy "post own plans"     on public.activities for insert to authenticated with check (public.is_msu() and host = auth.uid() and not hidden);
 create policy "delete own plans"   on public.activities for delete to authenticated using (host = auth.uid());
+create policy "edit own plans"     on public.activities for update to authenticated using (public.is_msu() and host = auth.uid() and not hidden) with check (host = auth.uid());
 
 create policy "members read going" on public.going for select to authenticated using (public.is_msu());
 create policy "join as yourself"   on public.going for insert to authenticated with check (public.is_msu() and user_id = auth.uid());
@@ -123,6 +137,7 @@ create policy "members report" on public.reports for insert to authenticated wit
 
 grant select, insert, update on public.profiles to authenticated;
 grant select, insert, delete on public.activities to authenticated;
+grant update (title, cat, place, starts_at, cap, note, lat, lng) on public.activities to authenticated;
 grant select, insert, delete on public.going to authenticated;
 grant select, insert on public.messages to authenticated;
 grant insert on public.reports to authenticated;
