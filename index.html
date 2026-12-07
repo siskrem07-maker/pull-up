@@ -589,6 +589,7 @@ function renderPlan(){
   });
   const acts2=$("d-actions"); acts2.innerHTML="";
   if(isHost){
+    const ed=el("button","btn","Edit plan"); ed.onclick=()=>openEdit(a); acts2.appendChild(ed);
     const del=el("button","btn ghost", confirmDel===a.id ? "Tap again to delete" : "Delete plan");
     del.onclick=()=>{ if(confirmDel===a.id) removeAct(a.id); else { confirmDel=a.id; renderPlan(); } };
     acts2.appendChild(del);
@@ -851,7 +852,27 @@ function openPostForm(spotId){
   if(spotId){ $("f-spot").value=spotId; syncSpotField(); }
 }
 $("openPost").onclick=()=>{ pickedLL=null; clearTemp(); openPostSheet(); };
+let editId=null;
+function setPostMode(id){
+  editId=id||null;
+  $("postTitle").textContent = editId ? "Edit plan" : "Post a plan";
+  $("postBtn").textContent = editId ? "Save changes" : "Post";
+}
+function openEdit(a){
+  if(a.host!==me) return;
+  const pad=n=>String(n).padStart(2,"0"), d=new Date(a.starts_at);
+  $("planSheet").hidden=true; openPlan=null; closeChat();
+  setPostMode(a.id); clearTemp();
+  $("f-title").value=a.title; $("f-cat").value=a.cat; $("f-cap").value=a.cap; $("f-note").value=a.note||"";
+  $("f-date").value=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  $("f-time").value=pad(d.getHours())+":"+pad(d.getMinutes());
+  const sp=spotOf(a.place);
+  if(sp){ $("f-spot").value=sp.id; $("f-place").value = a.place.startsWith(sp.name+SEP) ? a.place.slice((sp.name+SEP).length) : ""; pickedLL=null; }
+  else { $("f-spot").value="other"; $("f-place").value=a.place; pickedLL = hasPin(a) ? {lat:a.lat, lng:a.lng} : null; }
+  syncSpotField(); fail("postErr",""); $("postSheet").hidden=false; $("f-title").focus();
+}
 function openPostSheet(){
+  setPostMode(null);
   if(!$("f-spot").value) $("f-spot").value=SPOTS[0].id;
   syncSpotField();
   const d=new Date(Date.now()+3600e3), pad=n=>String(n).padStart(2,"0");
@@ -871,13 +892,27 @@ $("postForm").addEventListener("submit", async e=>{
   const row={ title:$("f-title").value.trim().slice(0,80), cat:$("f-cat").value, place,
     starts_at:when.toISOString(), cap:Math.min(50,Math.max(1,parseInt($("f-cap").value,10)||1)),
     note:$("f-note").value.trim().slice(0,200)||null, host:me };
-  if(!sp && pickedLL){ row.lat=+pickedLL.lat.toFixed(6); row.lng=+pickedLL.lng.toFixed(6); }
+  if(!sp && pickedLL){ row.lat=+(+pickedLL.lat).toFixed(6); row.lng=+(+pickedLL.lng).toFixed(6); }
+  else if(editId){ row.lat=null; row.lng=null; }
   if(!row.title||!row.place){ fail("postErr","Add what you're doing and where."); return; }
+  if(editId){
+    const n=goers(editId).length;
+    if(row.cap<n){ fail("postErr", n+" "+(n===1?"person is":"people are")+" already going, so spots can't go below "+n+"."); return; }
+  }
   $("postBtn").disabled=true;
-  const {error} = await sb.from("activities").insert(row);
+  let error;
+  if(editId){
+    const {host, ...changes}=row;
+    const r = await sb.from("activities").update(changes).eq("id", editId).eq("host", me).select("id");
+    error = r.error || (!r.data?.length ? {message:"Only the person who posted this plan can edit it."} : null);
+  } else {
+    ({error} = await sb.from("activities").insert(row));
+  }
   $("postBtn").disabled=false;
-  if(error){ fail("postErr","Couldn't post: "+error.message); return; }
-  $("postForm").reset(); pickedLL=null; clearTemp(); $("postSheet").hidden=true; load();
+  if(error){ fail("postErr",(editId?"Couldn't save: ":"Couldn't post: ")+error.message); return; }
+  const wasEdit=editId;
+  $("postForm").reset(); pickedLL=null; clearTemp(); setPostMode(null); $("postSheet").hidden=true;
+  await load(); if(wasEdit) showPlan(wasEdit);
 });
 
 /* ---------- sheets + tabs ---------- */
