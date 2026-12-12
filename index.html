@@ -119,6 +119,32 @@ body.mapmode .wrap{display:none}
 .pickbar .btn{padding:6px 12px}
 body.picking #map canvas{cursor:crosshair}
 .pinnote{font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* ---------- v3: avatars, bell, friends, repeats ---------- */
+.av{overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
+.av.lg{width:72px;height:72px;font-size:26px}
+.bell{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));z-index:8;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:19px;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,.15);display:grid;place-items:center}
+.bell .n{position:absolute;top:-4px;right:-4px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#D93A2B;color:#fff;font:700 11px/19px var(--body);text-align:center}
+.mapbar .brand,.wrap header{padding-right:52px}
+.ntf{display:flex;gap:10px;align-items:flex-start;width:100%;background:none;border:0;border-top:1px solid var(--line);padding:10px 2px;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ntf:first-child{border-top:0}
+.ntf .tx{flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere}
+.ntf .tx small{display:block;color:var(--muted);font-size:12px}
+.ntf.unread .tx{font-weight:600}
+.ntf .dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-top:7px}
+.ntf .ic{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent-soft);display:grid;place-items:center;font-size:16px}
+.flag{flex:none;font:600 11px var(--body);color:var(--muted);border:1px solid var(--line);padding:2px 7px;border-radius:6px;margin-right:4px}
+.flag.fr{color:#fff;background:#E0752D;border-color:#E0752D}
+.flags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.stats{display:flex;gap:18px;margin:10px 0 4px}
+.stats div{font-size:12px;color:var(--muted)}
+.stats b{display:block;font:800 20px var(--display);color:var(--ink)}
+.avrow{display:flex;align-items:center;gap:14px}
+.frow{display:flex;align-items:center;gap:10px;padding:6px 0}
+.frow .person{flex:1;padding:0}
+.frow .btn{padding:6px 12px;font-size:13px}
+#f-days .chip{padding:6px 11px}
+#notifSheet{z-index:23}
 @media (max-width:420px){.two{grid-template-columns:1fr}}
 </style>
 </head>
@@ -136,7 +162,7 @@ body.picking #map canvas{cursor:crosshair}
       <label>Your MSU email
         <input id="email" type="email" required placeholder="sparty@msu.edu" autocomplete="email">
       </label>
-      <button class="btn" id="authBtn" type="submit">Send login link</button>
+      <button class="btn" id="authBtn" type="submit">Email me a code</button>
       <div class="status" id="authMsg">For Spartans only. We email you a code, no password needed.</div>
     </form>
     <form id="codeForm" hidden>
@@ -153,6 +179,15 @@ body.picking #map canvas{cursor:crosshair}
   <section class="box" id="v-profile" hidden>
     <form id="profForm">
       <h2 id="profTitle" style="margin:0;font:800 22px var(--display)">Set up your profile</h2>
+      <div class="avrow">
+        <span class="av lg" id="p-av"></span>
+        <div>
+          <button type="button" class="btn ghost" id="p-avBtn">Add a photo</button>
+          <input type="file" id="p-avFile" accept="image/*" hidden>
+          <div class="status" id="p-avMsg">Optional. Helps people spot you at the meetup.</div>
+        </div>
+      </div>
+      <div class="stats" id="p-stats" hidden></div>
       <label>Name people will see
         <input id="p-name" maxlength="40" required placeholder="Remi S.">
       </label>
@@ -164,6 +199,10 @@ body.picking #map canvas{cursor:crosshair}
           <input id="p-major" maxlength="60" placeholder="Business">
         </label>
       </div>
+      <label>Dorm or where you live (optional)
+        <input id="p-dorm" maxlength="40" list="dorms" placeholder="Wilson Hall">
+        <datalist id="dorms"></datalist>
+      </label>
       <label>About you (optional)
         <textarea id="p-bio" maxlength="200" placeholder="Lift at IM West most mornings. Always down for Brody."></textarea>
       </label>
@@ -177,6 +216,19 @@ body.picking #map canvas{cursor:crosshair}
         <button type="submit" class="btn" id="profBtn">Save</button>
       </div>
     </form>
+  </section>
+
+  <!-- Friends (under your profile) -->
+  <section class="box" id="v-friends" hidden>
+    <h2 style="margin:0 0 4px;font:800 22px var(--display)">Friends</h2>
+    <div class="status">Friends see your friends-only plans, and you get an alert when they post.</div>
+    <div class="h4" id="fr-reqH" hidden>Requests</div>
+    <div id="fr-reqs"></div>
+    <div class="h4">Add friends</div>
+    <input id="fr-search" placeholder="Search by name" autocomplete="off" aria-label="Search people by name">
+    <div id="fr-results"></div>
+    <div class="h4" id="fr-listH">Your friends</div>
+    <div id="fr-list"></div>
   </section>
 
   <!-- Feed / My plans -->
@@ -233,6 +285,21 @@ body.picking #map canvas{cursor:crosshair}
         <label>Day <input id="f-date" type="date" required></label>
         <label>Time <input id="f-time" type="time" required></label>
       </div>
+      <div class="two">
+        <label>Who can see it
+          <select id="f-vis"><option value="public">Everyone at MSU</option><option value="friends">Friends only</option></select>
+        </label>
+        <label id="f-repL">Repeat
+          <select id="f-rep"><option value="none">Doesn't repeat</option><option value="weekly">Same day every week</option><option value="days">Certain days each week</option></select>
+        </label>
+      </div>
+      <div id="f-repmore" hidden style="display:grid;gap:10px">
+        <div id="f-daysWrap"><div style="font:600 13px var(--body);margin-bottom:6px">Which days</div><div class="chips wrapc" id="f-days"></div></div>
+        <label>For how long
+          <select id="f-weeks"><option value="2">2 weeks</option><option value="3">3 weeks</option><option value="4" selected>4 weeks</option><option value="6">6 weeks</option><option value="8">8 weeks</option></select>
+        </label>
+      </div>
+      <div class="status" id="f-repNote" hidden>This plan repeats. Changes here only apply to this date.</div>
       <label>Anything else? (optional)
         <textarea id="f-note" maxlength="200" placeholder="All levels welcome. Look for the green hoodie."></textarea>
       </label>
@@ -293,7 +360,25 @@ body.picking #map canvas{cursor:crosshair}
     <div class="meta" id="u-meta"></div>
     <p class="note" id="u-bio"></p>
     <div class="tags" id="u-tags"></div>
-    <div class="actions" style="margin-top:14px"><button type="button" class="btn ghost" data-close>Close</button></div>
+    <div class="stats" id="u-stats"></div>
+    <div class="actions" style="margin-top:14px;justify-content:space-between">
+      <span id="u-friend"></span>
+      <button type="button" class="btn ghost" data-close>Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Alerts -->
+<button class="bell" id="bell" hidden aria-label="Alerts">🔔<span class="n" id="bellN" hidden></span></button>
+<div class="sheet" id="notifSheet" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="n-title">
+    <div class="top"><h2 id="n-title">Alerts</h2><button type="button" class="btn link" id="n-readAll">Mark all read</button></div>
+    <div id="n-list"></div>
+    <div class="status" id="n-pushNote" style="margin-top:10px"></div>
+    <div class="actions" style="margin-top:14px">
+      <button type="button" class="btn ghost" id="n-push" hidden>Turn on pop-up alerts</button>
+      <button type="button" class="btn ghost" data-close>Close</button>
+    </div>
   </div>
 </div>
 
@@ -366,11 +451,27 @@ let tab="map", filter="All";
 let acts=[], going=[], profiles={};
 let openPlan=null, chatChannel=null, msgs=[], confirmDel=null, myInts=new Set();
 
+let friends=[], notifs=[], dismissedSoon=new Set(), alertedSoon=new Set();
+const DORMS=["Akers","Abbot","Armstrong","Bailey","Brody","Bryan","Butterfield","Campbell","Case","Emmons","Gilchrist","Holden","Holmes","Hubbard","Landon","Mason","Mayo","McDonel","Owen","Phillips","Rather","Shaw","Snyder","Wilson","Wonders","Yakeley","1855 Place","Spartan Village","Off campus"];
+// Friend helpers. friends = rows of {requester, addressee, status}
+const relWith = uid => friends.find(f=> (f.requester===me && f.addressee===uid) || (f.addressee===me && f.requester===uid));
+const isFriend = uid => relWith(uid)?.status==="accepted";
+const friendIds = () => friends.filter(f=>f.status==="accepted").map(f=> f.requester===me ? f.addressee : f.requester);
+function avEl(uid, cls){
+  const p=profiles[uid]||{}, a=el("span","av"+(cls?" "+cls:""));
+  if(p.avatar_url){ const i=document.createElement("img"); i.src=p.avatar_url; i.alt=""; i.loading="lazy"; i.onerror=()=>{ i.remove(); a.textContent=initials(p.name); }; a.appendChild(i); }
+  else a.textContent=initials(p.name);
+  return a;
+}
+const ago = t => { const s=(Date.now()-new Date(t))/1e3; if(s<60) return "just now"; if(s<3600) return Math.floor(s/60)+"m ago"; if(s<86400) return Math.floor(s/3600)+"h ago"; return Math.floor(s/86400)+"d ago"; };
+const fmtTime = t => new Date(t).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+
 function show(view){
   ["v-auth","v-profile","v-feed","v-map"].forEach(v=>$(v).hidden = v!==view);
+  $("v-friends").hidden = !(view==="v-profile" && myProfile);
   document.body.classList.toggle("mapmode", view==="v-map");
   const inApp = !!myProfile;
-  $("tabs").hidden=!inApp;
+  $("tabs").hidden=!inApp; $("bell").hidden=!inApp;
   $("openPost").hidden = !(inApp && (view==="v-feed" || view==="v-map"));
   if(view==="v-map") initMap();
   $("tagline").hidden = inApp && view!=="v-feed";
@@ -440,13 +541,54 @@ function openProfileForm(first){
   $("p-year").value = myProfile?.year || "";
   $("p-major").value = myProfile?.major || "";
   $("p-bio").value = myProfile?.bio || "";
+  $("p-dorm").value = myProfile?.dorm || "";
+  newAvatar = myProfile?.avatar_url || null; drawMyAv();
   myInts = new Set(myProfile?.interests || []);
   renderInts(); fail("profErr",""); show("v-profile");
+  $("p-stats").hidden = first;
+  if(!first){ fillStats($("p-stats"), me, true); renderFriends(); }
+}
+{ const dl=$("dorms"); DORMS.forEach(d=>{ const o=document.createElement("option"); o.value = /Place|Village|campus/.test(d) ? d : d+" Hall"; dl.appendChild(o); }); }
+let newAvatar=null;
+function drawMyAv(){
+  const a=$("p-av"); a.innerHTML="";
+  if(newAvatar){ const i=document.createElement("img"); i.src=newAvatar; i.alt="Your photo"; a.appendChild(i); }
+  else a.textContent=initials($("p-name").value || myProfile?.name || "?");
+  $("p-avBtn").textContent = newAvatar ? "Change photo" : "Add a photo";
+}
+$("p-avBtn").onclick=()=>$("p-avFile").click();
+$("p-avFile").onchange=async ()=>{
+  const f=$("p-avFile").files[0]; $("p-avFile").value=""; if(!f) return;
+  const msg=$("p-avMsg"); msg.classList.remove("err"); msg.textContent="Uploading…"; $("p-avBtn").disabled=true;
+  try{
+    // Shrink to a 320px square JPEG before uploading
+    const img=await createImageBitmap(f);
+    const s=Math.min(img.width,img.height), c=document.createElement("canvas"); c.width=c.height=320;
+    c.getContext("2d").drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,320,320);
+    const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",.85));
+    const path=me+"/"+Date.now()+".jpg";
+    const up=await sb.storage.from("avatars").upload(path, blob, {contentType:"image/jpeg"});
+    if(up.error) throw up.error;
+    newAvatar=sb.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+    drawMyAv(); msg.textContent = myProfile ? "Looks good. Hit Save to keep it." : "Looks good.";
+  }catch(err){ msg.textContent="Couldn't upload that photo"+(err?.message?": "+err.message:"")+"."; msg.classList.add("err"); }
+  $("p-avBtn").disabled=false;
+};
+async function fillStats(box, uid, mine){
+  box.innerHTML="";
+  const [h,j]=await Promise.all([
+    sb.from("activities").select("id",{count:"exact",head:true}).eq("host",uid),
+    sb.from("going").select("activity_id",{count:"exact",head:true}).eq("user_id",uid)
+  ]);
+  const add=(n,l)=>{ const d=el("div"); d.appendChild(el("b",null,String(n??0))); d.append(l); box.appendChild(d); };
+  add(h.count,"plans hosted"); add(j.count,"plans joined");
+  if(mine) add(friendIds().length, friendIds().length===1?"friend":"friends");
 }
 $("profForm").addEventListener("submit", async e=>{
   e.preventDefault();
   const row={ id:me, name:$("p-name").value.trim().slice(0,40), year:$("p-year").value||null,
-    major:$("p-major").value.trim().slice(0,60)||null, bio:$("p-bio").value.trim().slice(0,200)||null, interests:[...myInts] };
+    major:$("p-major").value.trim().slice(0,60)||null, bio:$("p-bio").value.trim().slice(0,200)||null, interests:[...myInts],
+    dorm:$("p-dorm").value.trim().slice(0,40)||null, avatar_url:newAvatar };
   if(!row.name){ fail("profErr","Add a name."); return; }
   $("profBtn").disabled=true;
   const {data, error} = await sb.from("profiles").upsert(row).select().single();
@@ -459,18 +601,112 @@ $("profForm").addEventListener("submit", async e=>{
 /* ---------- data ---------- */
 let started=false, loadTimer=null;
 function startApp(){
-  renderChips(); renderWhen(); goTab("map"); setStatus("Loading plans…"); load();
+  renderChips(); renderWhen(); goTab("map"); setStatus("Loading plans…"); load(); loadNotifs();
+  try{ dismissedSoon=new Set(JSON.parse(localStorage.getItem("pu-soon")||"[]")); }catch(e){}
   if(started) return; started=true;
   sb.channel("feed")
     .on("postgres_changes",{event:"*",schema:"public",table:"activities"}, queueLoad)
     .on("postgres_changes",{event:"*",schema:"public",table:"going"}, queueLoad)
+    .on("postgres_changes",{event:"*",schema:"public",table:"friendships"}, queueLoad)
     .subscribe();
-  setInterval(()=>{ if(me) load(); }, 60e3);
-  document.addEventListener("visibilitychange", ()=>{ if(!document.hidden && me) load(); });
+  sb.channel("alerts-"+me)
+    .on("postgres_changes",{event:"*",schema:"public",table:"notifications",filter:"user_id=eq."+me}, p=>{
+      if(p.eventType==="DELETE"){ notifs=notifs.filter(n=>n.id!==p.old.id); renderBell(); return; }
+      const n=p.new, i=notifs.findIndex(x=>x.id===n.id);
+      const fresh = i<0 || (!n.read && n.created_at!==notifs[i].created_at);
+      if(i<0) notifs.unshift(n); else notifs[i]=n;
+      notifs.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+      renderBell(); if(!$("notifSheet").hidden) renderNotifs();
+      if(fresh && !n.read) popup(n.body, n.activity_id);
+      if(/friend/.test(n.kind)) queueLoad();
+    }).subscribe();
+  setInterval(()=>{ if(me){ load(); checkSoon(); } }, 60e3);
+  document.addEventListener("visibilitychange", ()=>{ if(!document.hidden && me){ load(); loadNotifs(); } });
 }
 function queueLoad(){ clearTimeout(loadTimer); loadTimer=setTimeout(load, 250); }
+
+/* ---------- alerts ---------- */
+async function loadNotifs(){
+  if(!me) return;
+  const {data, error} = await sb.from("notifications").select("*").order("created_at",{ascending:false}).limit(50);
+  if(!error){ notifs=data; renderBell(); if(!$("notifSheet").hidden) renderNotifs(); }
+}
+// Plans you're hosting or going to that start within the next hour
+const soonPlans = () => acts.filter(a=>{
+  const t=new Date(a.starts_at)-Date.now();
+  return t>-5*60e3 && t<=60*60e3 && (a.host===me || goers(a.id).includes(me));
+});
+function renderBell(){
+  const n = notifs.filter(x=>!x.read).length + soonPlans().filter(a=>!dismissedSoon.has(a.id)).length;
+  $("bellN").hidden=!n; $("bellN").textContent = n>9 ? "9+" : n;
+  $("bell").setAttribute("aria-label", n ? "Alerts, "+n+" new" : "Alerts");
+}
+const ICON = {join:"🙋", message:"💬", friend_plan:"📣", plan_changed:"✏️", plan_cancelled:"🚫", friend_request:"🤝", friend_accept:"✅"};
+function renderNotifs(){
+  const box=$("n-list"); box.innerHTML="";
+  const soon=soonPlans();
+  soon.forEach(a=>{
+    const b=el("button","ntf"+(dismissedSoon.has(a.id)?"":" unread")); b.type="button";
+    b.appendChild(el("span","ic","⏰"));
+    const t=el("span","tx", "Starting "+(new Date(a.starts_at)<=Date.now()?"now":"at "+fmtTime(a.starts_at))+": "+a.title);
+    t.appendChild(el("small",null,a.place)); b.appendChild(t);
+    if(!dismissedSoon.has(a.id)) b.appendChild(el("span","dot"));
+    b.onclick=()=>{ dismissSoon(a.id); $("notifSheet").hidden=true; showPlan(a.id); };
+    box.appendChild(b);
+  });
+  notifs.forEach(n=>{
+    const b=el("button","ntf"+(n.read?"":" unread")); b.type="button";
+    if(n.actor && profiles[n.actor]) b.appendChild(avEl(n.actor)); else b.appendChild(el("span","ic",ICON[n.kind]||"🔔"));
+    const t=el("span","tx",n.body); t.appendChild(el("small",null,(ICON[n.kind]||"")+" "+ago(n.created_at))); b.appendChild(t);
+    if(!n.read) b.appendChild(el("span","dot"));
+    b.onclick=()=>openNotif(n);
+    box.appendChild(b);
+  });
+  if(!soon.length && !notifs.length){
+    const e=el("div","empty"); e.appendChild(el("strong",null,"No alerts yet"));
+    e.appendChild(el("span",null,"You'll see it here when someone joins your plan, messages the group, or a friend posts."));
+    box.appendChild(e);
+  }
+  const canPush="Notification" in window;
+  $("n-push").hidden = !canPush || Notification.permission!=="default";
+  $("n-pushNote").textContent = !canPush ? "" : Notification.permission==="granted" ? "Pop-up alerts are on while Pull Up is open in a tab." : Notification.permission==="denied" ? "Pop-up alerts are blocked in your browser settings." : "";
+}
+async function markRead(ids){
+  if(!ids.length) return;
+  notifs.forEach(n=>{ if(ids.includes(n.id)) n.read=true; }); renderBell(); renderNotifs();
+  await sb.from("notifications").update({read:true}).in("id", ids);
+}
+function dismissSoon(id){ dismissedSoon.add(id); try{ localStorage.setItem("pu-soon", JSON.stringify([...dismissedSoon].slice(-50))); }catch(e){} renderBell(); }
+async function openNotif(n){
+  markRead([n.id]);
+  if(n.activity_id && acts.some(a=>a.id===n.activity_id)){ $("notifSheet").hidden=true; showPlan(n.activity_id); }
+  else if(/friend_/.test(n.kind) && n.actor){ await needProfiles([n.actor]); showUser(n.actor); }
+}
+$("bell").onclick=async()=>{
+  const ids=[...new Set(notifs.map(n=>n.actor).filter(Boolean))]; await needProfiles(ids);
+  renderNotifs(); $("notifSheet").hidden=false;
+};
+$("n-readAll").onclick=()=>{ markRead(notifs.filter(n=>!n.read).map(n=>n.id)); soonPlans().forEach(a=>dismissSoon(a.id)); renderNotifs(); };
+$("n-push").onclick=async()=>{ await Notification.requestPermission(); renderNotifs(); if(Notification.permission==="granted") popup("Pop-up alerts are on.", null, true); };
+function popup(body, aid, force){
+  if(!("Notification" in window) || Notification.permission!=="granted" || (!document.hidden && !force)) return;
+  try{ const n=new Notification("Pull Up", {body, tag: aid||undefined}); n.onclick=()=>{ window.focus(); if(aid && acts.some(a=>a.id===aid)) showPlan(aid); n.close(); }; }catch(e){}
+}
+function checkSoon(){
+  renderBell();
+  soonPlans().forEach(a=>{
+    const t=new Date(a.starts_at)-Date.now();
+    if(t<=15*60e3 && t>0 && !alertedSoon.has(a.id)){ alertedSoon.add(a.id); popup(a.title+" starts at "+fmtTime(a.starts_at)+" at "+a.place, a.id); }
+  });
+}
+
+async function loadFriends(){
+  const {data, error} = await sb.from("friendships").select("*");
+  if(!error) friends=data;
+}
 async function load(){
   if(!me) return;
+  await loadFriends();
   const since=new Date(Date.now()-2*3600e3).toISOString();
   const a = await sb.from("activities").select("*").gte("starts_at", since).order("starts_at").limit(300);
   if(a.error){ setStatus("Couldn't load plans right now.", true); return; }
@@ -480,12 +716,14 @@ async function load(){
     const g = await sb.from("going").select("activity_id,user_id,created_at").in("activity_id", ids).order("created_at");
     going = g.error ? [] : g.data;
   } else going=[];
-  const need=[...new Set([...acts.map(x=>x.host), ...going.map(x=>x.user_id)])].filter(id=>!profiles[id]);
+  const need=[...new Set([...acts.map(x=>x.host), ...going.map(x=>x.user_id), ...friends.flatMap(f=>[f.requester,f.addressee])])].filter(id=>!profiles[id]);
   if(need.length){
     const p = await sb.from("profiles").select("*").in("id", need);
     (p.data||[]).forEach(r=>profiles[r.id]=r);
   }
-  setStatus(""); render();
+  setStatus(""); render(); checkSoon();
+  if(tab==="profile" && !$("v-friends").hidden) renderFriends();
+  if(!$("userSheet").hidden && openUser) drawFriendBtn(openUser);
   if(openSpot) renderSpot();
   if(openPlan){ const still=acts.find(x=>x.id===openPlan); still ? renderPlan() : closeSheets(); }
 }
@@ -494,7 +732,7 @@ const goers = id => going.filter(g=>g.activity_id===id).map(g=>g.user_id);
 /* ---------- feed ---------- */
 function renderChips(){
   const box=$("chips"); box.innerHTML="";
-  ["All",...CATS].forEach(c=>{
+  ["All","Friends",...CATS].forEach(c=>{
     const b=el("button","chip",c); b.setAttribute("aria-pressed", String(c===filter));
     b.onclick=()=>{ filter=c; renderChips(); render(); };
     box.appendChild(b);
@@ -515,12 +753,13 @@ function render(){
   if(tab==="profile") return;
   if(tab==="map"){ renderMap(); return; }
   const feed=$("feed"); feed.innerHTML="";
-  let list = acts.filter(a=> filter==="All" || a.cat===filter);
+  const friendIn = a => isFriend(a.host) || goers(a.id).some(isFriend);
+  let list = acts.filter(a=> filter==="All" || (filter==="Friends" ? friendIn(a) : a.cat===filter));
   if(tab==="mine") list = list.filter(a=> a.host===me || goers(a.id).includes(me));
   if(!list.length){
     const e=el("div","empty");
-    e.appendChild(el("strong",null, tab==="mine" ? "You're not in any plans yet" : filter==="All" ? "No plans posted yet" : "Nothing in "+filter+" yet"));
-    e.appendChild(el("span",null, tab==="mine" ? "Join one from Plans, or post your own." : "Tap “Post a plan” and be the first. Even “eating at Brody at 6, come sit” counts."));
+    e.appendChild(el("strong",null, tab==="mine" ? "You're not in any plans yet" : filter==="All" ? "No plans posted yet" : filter==="Friends" ? (friendIds().length ? "Your friends haven't posted anything" : "No friends added yet") : "Nothing in "+filter+" yet"));
+    e.appendChild(el("span",null, tab==="mine" ? "Join one from Plans, or post your own." : filter==="Friends" && !friendIds().length ? "Add friends from your Profile tab, or tap anyone's name on a plan." : "Tap “Post a plan” and be the first. Even “eating at Brody at 6, come sit” counts."));
     feed.appendChild(e); return;
   }
   let last="";
@@ -532,7 +771,9 @@ function render(){
     const hm=new Date(a.starts_at).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}).split(" ");
     const time=el("div","time",hm[0]); if(hm[1]) time.appendChild(el("small",null,hm[1])); card.appendChild(time);
     const top=el("div","top"); top.appendChild(el("h3",null,a.title)); top.appendChild(el("span","cat",a.cat)); card.appendChild(top);
-    card.appendChild(el("div","meta", a.place+" · posted by "+nm(a.host)));
+    const meta=el("div","meta", a.place+" · posted by "+nm(a.host));
+    const fl=flags(a); if(fl) meta.appendChild(fl);
+    card.appendChild(meta);
     if(a.note) card.appendChild(el("p","note",a.note)); else card.appendChild(el("span"));
     const row=el("div","row"), who=el("div","who");
     if(ppl.length){ who.append("Going: "); who.appendChild(el("b",null,ppl.map(nm).join(", "))); } else who.append("No one yet");
@@ -549,6 +790,15 @@ function render(){
     feed.appendChild(card);
   }
 }
+function flags(a){
+  const f=[];
+  if(a.host!==me && isFriend(a.host)) f.push(["Friend","fr"]);
+  else if(goers(a.id).some(isFriend)) f.push(["Friend going","fr"]);
+  if(a.visibility==="friends") f.push(["🔒 Friends only"]);
+  if(a.series_id) f.push(["🔁 Weekly"]);
+  if(!f.length) return null;
+  const w=el("div","flags"); f.forEach(([t,c])=>w.appendChild(el("span","flag"+(c?" "+c:""),t))); return w;
+}
 async function join(id, btn){
   if(btn) btn.disabled=true;
   const {error} = await sb.from("going").insert({activity_id:id, user_id:me});
@@ -562,6 +812,11 @@ async function leave(id){
 }
 async function removeAct(id){
   const {error} = await sb.from("activities").delete().eq("id", id);
+  if(error){ fail("d-err","Couldn't delete: "+error.message); return; }
+  closeSheets(); await load();
+}
+async function removeSeries(a){
+  const {error} = await sb.from("activities").delete().eq("series_id", a.series_id).eq("host", me).gte("starts_at", a.starts_at);
   if(error){ fail("d-err","Couldn't delete: "+error.message); return; }
   closeSheets(); await load();
 }
@@ -582,17 +837,22 @@ function renderPlan(){
   const box=$("d-people"); box.innerHTML="";
   [a.host, ...ppl].forEach((uid,i)=>{
     const p=profiles[uid]||{}, b=el("button","person"); b.type="button";
-    b.appendChild(el("span","av",initials(p.name)));
-    const t=el("span"); t.append(nm(uid)+(i===0?" (host)":""));
-    const s=[p.year,p.major].filter(Boolean).join(" · "); if(s) t.appendChild(el("small",null,s));
+    b.appendChild(avEl(uid));
+    const t=el("span"); t.append(nm(uid)+(i===0?" (host)":"")+(uid!==me && isFriend(uid)?" · friend":""));
+    const s=[p.year,p.major,p.dorm].filter(Boolean).join(" · "); if(s) t.appendChild(el("small",null,s));
     b.appendChild(t); b.onclick=()=>showUser(uid); box.appendChild(b);
   });
   const acts2=$("d-actions"); acts2.innerHTML="";
   if(isHost){
     const ed=el("button","btn","Edit plan"); ed.onclick=()=>openEdit(a); acts2.appendChild(ed);
-    const del=el("button","btn ghost", confirmDel===a.id ? "Tap again to delete" : "Delete plan");
+    const del=el("button","btn ghost", confirmDel===a.id ? "Tap again to delete" : a.series_id ? "Delete this date" : "Delete plan");
     del.onclick=()=>{ if(confirmDel===a.id) removeAct(a.id); else { confirmDel=a.id; renderPlan(); } };
     acts2.appendChild(del);
+    if(a.series_id){
+      const key="s:"+a.id, ds=el("button","btn ghost", confirmDel===key ? "Tap again to delete all" : "Delete this and later dates");
+      ds.onclick=()=>{ if(confirmDel===key) removeSeries(a); else { confirmDel=key; renderPlan(); } };
+      acts2.appendChild(ds);
+    }
   } else if(joined){
     const b=el("button","btn ghost","Leave plan"); b.onclick=()=>{ b.disabled=true; leave(a.id); }; acts2.appendChild(b);
   } else {
@@ -646,14 +906,81 @@ $("d-report").onclick = async ()=>{
   const {error} = await sb.from("reports").insert({activity_id:openPlan, reporter:me});
   b.textContent = (!error || error.code==="23505") ? "Reported. Thanks." : "Couldn't report";
 };
+let openUser=null;
 function showUser(uid){
-  const p=profiles[uid]||{};
-  $("u-name").textContent = p.name || "A Spartan";
-  $("u-meta").textContent = [p.year,p.major].filter(Boolean).join(" · ");
+  const p=profiles[uid]||{}; openUser=uid;
+  const h=$("u-name"); h.innerHTML="";
+  const row=el("span","avrow"); row.appendChild(avEl(uid,"lg")); row.appendChild(el("span",null,p.name || "A Spartan")); h.appendChild(row);
+  $("u-meta").textContent = [p.year,p.major,p.dorm].filter(Boolean).join(" · ");
   $("u-bio").textContent = p.bio || ""; $("u-bio").hidden=!p.bio;
   const t=$("u-tags"); t.innerHTML=""; (p.interests||[]).forEach(i=>t.appendChild(el("span","cat",i)));
+  fillStats($("u-stats"), uid, uid===me); drawFriendBtn(uid);
   $("userSheet").hidden=false;
 }
+// Add / accept / remove friend button for someone
+function friendBtn(uid, small){
+  const r=relWith(uid), w=el("span"); w.style.display="inline-flex"; w.style.gap="6px";
+  const mk=(t,cls,fn)=>{ const b=el("button","btn"+(cls?" "+cls:""),t); b.type="button"; b.onclick=async e=>{ e.stopPropagation(); b.disabled=true; await fn(); }; w.appendChild(b); return b; };
+  if(uid===me) return w;
+  if(!r) mk(small?"Add":"Add friend","",()=>friendAct("add",uid));
+  else if(r.status==="accepted"){
+    const b=mk("Friends ✓","ghost",async()=>{});
+    b.onclick=e=>{ e.stopPropagation(); if(b.dataset.c){ b.disabled=true; friendAct("remove",uid); } else { b.dataset.c=1; b.textContent="Tap again to unfriend"; } };
+  }
+  else if(r.requester===me){
+    const b=mk("Requested","ghost",async()=>{});
+    b.onclick=e=>{ e.stopPropagation(); if(b.dataset.c){ b.disabled=true; friendAct("remove",uid); } else { b.dataset.c=1; b.textContent="Tap again to cancel"; } };
+  }
+  else { mk("Accept","",()=>friendAct("accept",uid)); mk("Decline","ghost",()=>friendAct("remove",uid)); }
+  return w;
+}
+function drawFriendBtn(uid){ const s=$("u-friend"); s.innerHTML=""; s.appendChild(friendBtn(uid)); }
+async function friendAct(kind, uid){
+  let r;
+  if(kind==="add") r=await sb.from("friendships").insert({requester:me, addressee:uid});
+  else if(kind==="accept") r=await sb.from("friendships").update({status:"accepted"}).eq("requester",uid).eq("addressee",me);
+  else r=await sb.from("friendships").delete().or(`and(requester.eq.${me},addressee.eq.${uid}),and(requester.eq.${uid},addressee.eq.${me})`);
+  if(r.error && r.error.code!=="23505"){ alertMsg("Couldn't update friends: "+r.error.message); }
+  if(kind!=="add"){ const ids=notifs.filter(n=>n.kind==="friend_request" && n.actor===uid && !n.read).map(n=>n.id); markRead(ids); }
+  await load();
+  if($("fr-search").value.trim().length>1) $("fr-search").oninput();
+}
+function alertMsg(t){ setStatus(t,true); if(!$("userSheet").hidden){ const m=$("u-meta"); m.textContent=t; } }
+
+/* ---------- friends tab (under profile) ---------- */
+function friendRow(uid, extra){
+  const p=profiles[uid]||{}, r=el("div","frow"), b=el("button","person"); b.type="button";
+  b.appendChild(avEl(uid));
+  const t=el("span"); t.append(p.name||"A Spartan"); const s=[p.year,p.major,p.dorm].filter(Boolean).join(" · "); if(s) t.appendChild(el("small",null,s));
+  b.appendChild(t); b.onclick=()=>showUser(uid); r.appendChild(b);
+  r.appendChild(extra || friendBtn(uid,true));
+  return r;
+}
+function renderFriends(){
+  const reqs=friends.filter(f=>f.status==="pending" && f.addressee===me).map(f=>f.requester);
+  $("fr-reqH").hidden=!reqs.length; const rb=$("fr-reqs"); rb.innerHTML="";
+  reqs.forEach(u=>rb.appendChild(friendRow(u)));
+  const out=friends.filter(f=>f.status==="pending" && f.requester===me).map(f=>f.addressee);
+  const list=$("fr-list"); list.innerHTML="";
+  const fids=friendIds();
+  $("fr-listH").textContent = "Your friends ("+fids.length+")";
+  fids.sort((a,b)=>(profiles[a]?.name||"").localeCompare(profiles[b]?.name||"")).forEach(u=>list.appendChild(friendRow(u)));
+  out.forEach(u=>list.appendChild(friendRow(u)));
+  if(!fids.length && !out.length) list.appendChild(el("div","status","No friends yet. Search above, or tap anyone's name on a plan."));
+}
+let searchT=null;
+$("fr-search").oninput=()=>{
+  clearTimeout(searchT);
+  searchT=setTimeout(async()=>{
+    const q=$("fr-search").value.trim().replace(/[%_,()*]/g,""), box=$("fr-results"); box.innerHTML="";
+    if(q.length<2) return;
+    const {data, error} = await sb.from("profiles").select("*").ilike("name","%"+q+"%").neq("id",me).limit(10);
+    if(error){ box.appendChild(el("div","status err","Couldn't search right now.")); return; }
+    data.forEach(r=>profiles[r.id]=r);
+    if(!data.length) box.appendChild(el("div","status","No one named that yet. Send them the link!"));
+    data.forEach(r=>box.appendChild(friendRow(r.id)));
+  }, 250);
+};
 
 
 /* ---------- map ---------- */
@@ -757,7 +1084,7 @@ function photoDiv(sp, cls){
 }
 function avatars(ids){
   const w=el("div","avs");
-  ids.slice(0,5).forEach(id=>{ const p=profiles[id]||{}; const a=el("span","av",initials(p.name)); a.title=nm(id); w.appendChild(a); });
+  ids.slice(0,5).forEach(id=>{ const a=avEl(id); a.title=nm(id); w.appendChild(a); });
   w.appendChild(el("span","t", ids.map(nm).slice(0,3).join(", ")+(ids.length>3?" +"+(ids.length-3):"")));
   return w;
 }
@@ -852,11 +1179,41 @@ function openPostForm(spotId){
   if(spotId){ $("f-spot").value=spotId; syncSpotField(); }
 }
 $("openPost").onclick=()=>{ pickedLL=null; clearTemp(); openPostSheet(); };
-let editId=null;
+let editId=null, repDays=new Set();
+const WD=[["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6],["Sun",0]];
+function renderDays(){
+  const box=$("f-days"); box.innerHTML="";
+  WD.forEach(([l,n])=>{ const b=el("button","chip",l); b.type="button"; b.setAttribute("aria-pressed",String(repDays.has(n)));
+    b.onclick=()=>{ repDays.has(n)?repDays.delete(n):repDays.add(n); renderDays(); syncRep(); }; box.appendChild(b); });
+}
+// Every date this plan will happen on, starting from the chosen day and time
+function repeatDates(first){
+  const rep=$("f-rep").value, weeks=parseInt($("f-weeks").value,10)||4;
+  if(rep==="none" || editId) return [first];
+  if(rep==="weekly") return Array.from({length:weeks},(_,w)=>{ const d=new Date(first); d.setDate(d.getDate()+7*w); return d; });
+  const out=[];
+  for(let i=0;i<weeks*7;i++){ const d=new Date(first); d.setDate(d.getDate()+i); if(repDays.has(d.getDay())) out.push(d); }
+  return out.slice(0,40);
+}
+function syncRep(){
+  const rep=$("f-rep").value;
+  $("f-repmore").hidden = rep==="none" || !!editId;
+  $("f-daysWrap").hidden = rep!=="days";
+  const when=new Date($("f-date").value+"T"+$("f-time").value);
+  if(rep==="days" && !repDays.size && !isNaN(when)) { repDays.add(when.getDay()); renderDays(); }
+  if(!editId && rep!=="none" && !isNaN(when)){
+    const n=repeatDates(when).length;
+    $("postBtn").textContent = n>1 ? "Post "+n+" dates" : "Post";
+  } else if(!editId) $("postBtn").textContent="Post";
+}
+$("f-rep").onchange=syncRep; $("f-weeks").onchange=syncRep; $("f-date").addEventListener("change",syncRep); $("f-time").addEventListener("change",syncRep);
 function setPostMode(id){
   editId=id||null;
   $("postTitle").textContent = editId ? "Edit plan" : "Post a plan";
   $("postBtn").textContent = editId ? "Save changes" : "Post";
+  $("f-repL").hidden=!!editId;
+  if(!editId){ $("f-rep").value="none"; $("f-vis").value="public"; repDays=new Set(); renderDays(); $("f-repNote").hidden=true; }
+  syncRep();
 }
 function openEdit(a){
   if(a.host!==me) return;
@@ -864,6 +1221,7 @@ function openEdit(a){
   $("planSheet").hidden=true; openPlan=null; closeChat();
   setPostMode(a.id); clearTemp();
   $("f-title").value=a.title; $("f-cat").value=a.cat; $("f-cap").value=a.cap; $("f-note").value=a.note||"";
+  $("f-vis").value=a.visibility||"public"; $("f-repNote").hidden=!a.series_id;
   $("f-date").value=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
   $("f-time").value=pad(d.getHours())+":"+pad(d.getMinutes());
   const sp=spotOf(a.place);
@@ -879,8 +1237,8 @@ function openPostSheet(){
   $("f-date").value=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
   $("f-time").value=pad(d.getHours())+":00";
   if(tab==="map" && mapTime!=="now" && mapDay>0){ const v=dayStart(mapDay); $("f-date").value=v.getFullYear()+"-"+pad(v.getMonth()+1)+"-"+pad(v.getDate()); }
-  if(filter!=="All") $("f-cat").value=filter;
-  fail("postErr",""); $("postSheet").hidden=false; $("f-title").focus();
+  if(CATS.includes(filter)) $("f-cat").value=filter;
+  syncRep(); fail("postErr",""); $("postSheet").hidden=false; $("f-title").focus();
 }
 $("postForm").addEventListener("submit", async e=>{
   e.preventDefault();
@@ -891,7 +1249,7 @@ $("postForm").addEventListener("submit", async e=>{
   const place = sp ? (extra ? (sp.name+SEP+extra).slice(0,60) : sp.name) : extra.slice(0,60);
   const row={ title:$("f-title").value.trim().slice(0,80), cat:$("f-cat").value, place,
     starts_at:when.toISOString(), cap:Math.min(50,Math.max(1,parseInt($("f-cap").value,10)||1)),
-    note:$("f-note").value.trim().slice(0,200)||null, host:me };
+    note:$("f-note").value.trim().slice(0,200)||null, host:me, visibility:$("f-vis").value==="friends"?"friends":"public" };
   if(!sp && pickedLL){ row.lat=+(+pickedLL.lat).toFixed(6); row.lng=+(+pickedLL.lng).toFixed(6); }
   else if(editId){ row.lat=null; row.lng=null; }
   if(!row.title||!row.place){ fail("postErr","Add what you're doing and where."); return; }
@@ -906,7 +1264,10 @@ $("postForm").addEventListener("submit", async e=>{
     const r = await sb.from("activities").update(changes).eq("id", editId).eq("host", me).select("id");
     error = r.error || (!r.data?.length ? {message:"Only the person who posted this plan can edit it."} : null);
   } else {
-    ({error} = await sb.from("activities").insert(row));
+    const dates=repeatDates(when).filter(d=>d.getTime() > Date.now()-15*60e3);
+    if(!dates.length){ $("postBtn").disabled=false; fail("postErr","Pick at least one day that hasn't passed yet."); return; }
+    const sid = dates.length>1 ? (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16))) : null;
+    ({error} = await sb.from("activities").insert(dates.map(d=>({...row, starts_at:d.toISOString(), series_id:sid}))));
   }
   $("postBtn").disabled=false;
   if(error){ fail("postErr",(editId?"Couldn't save: ":"Couldn't post: ")+error.message); return; }
@@ -917,7 +1278,7 @@ $("postForm").addEventListener("submit", async e=>{
 
 /* ---------- sheets + tabs ---------- */
 function closeSheets(){
-  ["postSheet","planSheet","userSheet","spotSheet"].forEach(s=>$(s).hidden=true);
+  ["postSheet","planSheet","userSheet","spotSheet","notifSheet"].forEach(s=>$(s).hidden=true);
   openPlan=null; openSpot=null; closeChat(); clearTemp();
 }
 document.querySelectorAll("[data-close]").forEach(b=> b.onclick=()=>{
