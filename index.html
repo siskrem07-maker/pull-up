@@ -64,6 +64,7 @@ textarea{resize:vertical;min-height:64px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .status{font-size:13px;color:var(--muted)}
+.spamnote{font-size:13px;line-height:1.4;color:var(--ink);background:var(--accent-soft);border-left:3px solid var(--warn);border-radius:8px;padding:8px 10px}
 .err{color:var(--warn)}
 .box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px}
 .people{display:flex;flex-direction:column;gap:6px;margin:8px 0 14px}
@@ -164,8 +165,10 @@ body.picking #map canvas{cursor:crosshair}
       </label>
       <button class="btn" id="authBtn" type="submit">Email me a code</button>
       <div class="status" id="authMsg">For Spartans only. We email you a code, no password needed.</div>
+      <div class="spamnote">📬 Heads up! The code email usually lands in your <b>Spam or Junk</b> folder. Check there if it isn't in your inbox within a minute.</div>
     </form>
     <form id="codeForm" hidden>
+      <div class="spamnote">📬 Heads up! The code email usually lands in your <b>Spam or Junk</b> folder. Check there if it isn't in your inbox within a minute.</div>
       <label>Code from the email
         <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" required placeholder="123456">
       </label>
